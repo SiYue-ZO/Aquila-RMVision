@@ -191,4 +191,5 @@ references/             论文、规则、硬件手册索引
 
 - [调研报告](docs/research.md)
 - [开发计划](docs/development-plan.md)
+- [灯条长宽比参数鲁棒性实验](docs/parameter-robustness.md)
 - [资料索引](references/README.md)
