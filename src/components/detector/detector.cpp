@@ -1,5 +1,9 @@
 #include "components/detector/detector.hpp"
 
+#ifdef RMVISION_ENABLE_YOLOV5
+#include "components/detector/yolov5.hpp"
+#endif
+
 #include <opencv2/imgproc.hpp>
 
 #include <algorithm>
@@ -9,6 +13,26 @@
 #include <vector>
 
 namespace rmvision::components {
+
+std::unique_ptr<Detector> makeDetector(const DetectorOptions& options) {
+    if (options.backend == "traditional") {
+        TraditionalDetectorParams params;
+        params.target_color = options.target_color;
+        return std::make_unique<TraditionalArmorDetector>(params);
+    }
+    if (options.backend != "yolov5") {
+        throw std::invalid_argument("Unknown detector: " + options.backend +
+                                    " (expected traditional or yolov5)");
+    }
+#ifdef RMVISION_ENABLE_YOLOV5
+    if (options.model_path.empty()) {
+        throw std::invalid_argument("--detector=yolov5 requires --model=<yolov5.xml>");
+    }
+    return std::make_unique<YOLOV5>(options.model_path, options.target_color, options.device);
+#else
+    throw std::runtime_error("YOLOv5 is unavailable. Configure with -DRMVISION_ENABLE_YOLOV5=ON.");
+#endif
+}
 namespace {
 
 constexpr float kRadiansToDegrees = 180.0F / static_cast<float>(CV_PI);

@@ -1,4 +1,5 @@
-#include "components/detector/detector.hpp"
+#include "runtime/detection_overlay.hpp"
+#include "runtime/detector_cli.hpp"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
@@ -19,40 +20,14 @@ namespace {
 using rmvision::ArmorColor;
 using rmvision::ArmorType;
 
-/** @brief 绘制当前帧检测结果，编号仅表示本帧候选顺序。 */
-void annotate(cv::Mat& image, const rmvision::DetectionFrame& result, double elapsed_ms) {
-    const auto header = cv::format("frame=%llu  armors=%zu  detector=%.2f ms",
-        static_cast<unsigned long long>(result.source_sequence), result.detections.size(), elapsed_ms);
-    cv::putText(image, header, {20, 36}, cv::FONT_HERSHEY_SIMPLEX, 0.8,
-                {0, 0, 0}, 4, cv::LINE_AA);
-    cv::putText(image, header, {20, 36}, cv::FONT_HERSHEY_SIMPLEX, 0.8,
-                {0, 255, 255}, 2, cv::LINE_AA);
-    for (std::size_t i = 0; i < result.detections.size(); ++i) {
-        const auto& armor = result.detections[i];
-        const bool red = armor.color == ArmorColor::red;
-        const auto color = red ? cv::Scalar(0, 0, 255) : cv::Scalar(255, 160, 0);
-        std::vector<cv::Point> polygon;
-        for (const auto& corner : armor.corners) {
-            polygon.emplace_back(corner);
-            cv::circle(image, corner, 3, {0, 255, 255}, cv::FILLED, cv::LINE_AA);
-        }
-        cv::polylines(image, polygon, true, color, 2, cv::LINE_AA);
-        const auto label = cv::format("#%zu %s %s %.2f", i + 1, red ? "red" : "blue",
-            armor.armor_type == ArmorType::big ? "big" : "small", armor.confidence);
-        const cv::Point origin(std::max(0, armor.bounding_box.x),
-                               std::max(60, armor.bounding_box.y - 8));
-        cv::putText(image, label, origin, cv::FONT_HERSHEY_SIMPLEX, 0.55,
-                    {0, 0, 0}, 3, cv::LINE_AA);
-        cv::putText(image, label, origin, cv::FONT_HERSHEY_SIMPLEX, 0.55,
-                    color, 1, cv::LINE_AA);
-    }
-}
-
-/** @brief 逐帧运行现有默认检测器，保存标注视频、观测明细和检测耗时统计。 */
-int evaluateVideo(const std::filesystem::path& input, const std::filesystem::path& output) {
+/** @brief 逐帧运行选定的检测器，保存标注视频、观测明细和耗时统计。 */
+int evaluateVideo(const std::filesystem::path& input, const std::filesystem::path& output,
+                  const rmvision::components::DetectorOptions& options) {
     if (!std::filesystem::is_regular_file(input)) {
         throw std::runtime_error("Input video does not exist: " + input.string());
     }
+    const auto detector = rmvision::components::makeDetector(options);
+    const bool yolo = options.backend == "yolov5";
     std::filesystem::create_directories(output);
     const auto video_path = output / "annotated.mp4";
     if (std::filesystem::exists(video_path) && std::filesystem::equivalent(input, video_path)) {
@@ -74,12 +49,12 @@ int evaluateVideo(const std::filesystem::path& input, const std::filesystem::pat
         throw std::runtime_error("Cannot create CSV reports");
     }
     frames_csv << "frame,time_s,detections,red,blue,small,big,detector_ms\n";
-    observations_csv << "frame,index,color,type,geometry_score,x,y,width,height"
-                        ",tl_x,tl_y,tr_x,tr_y,br_x,br_y,bl_x,bl_y\n";
+    observations_csv << "frame,index,"
+        << (yolo ? "target_id,color,type,confidence" : "color,type,geometry_score")
+        << ",x,y,width,height,tl_x,tl_y,tr_x,tr_y,br_x,br_y,bl_x,bl_y\n";
     frames_csv << std::fixed << std::setprecision(6);
     observations_csv << std::fixed << std::setprecision(6);
 
-    rmvision::components::TraditionalArmorDetector detector;
     cv::VideoWriter writer;
     cv::Mat image;
     cv::Mat sheet(690, 1440, CV_8UC3, cv::Scalar(15, 15, 15));
@@ -121,7 +96,7 @@ int evaluateVideo(const std::filesystem::path& input, const std::filesystem::pat
                                        std::chrono::duration<double>(time_s))};
         // 仅计时检测调用，视频解码、绘制和编码不纳入算法耗时。
         const auto start = std::chrono::steady_clock::now();
-        const auto result = detector.detect(frame);
+        const auto result = detector->detect(frame);
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - start).count();
         timings.push_back(elapsed_ms);
@@ -130,10 +105,14 @@ int evaluateVideo(const std::filesystem::path& input, const std::filesystem::pat
         for (std::size_t i = 0; i < result.detections.size(); ++i) {
             const auto& armor = result.detections[i];
             armor.color == ArmorColor::red ? ++red : ++blue;
-            armor.armor_type == ArmorType::big ? ++big : ++small;
-            observations_csv << frame_index << ',' << i << ','
-                << (armor.color == ArmorColor::red ? "red" : "blue") << ','
-                << (armor.armor_type == ArmorType::big ? "big" : "small") << ','
+            big += armor.armor_type == ArmorType::big;
+            small += armor.armor_type == ArmorType::small;
+            observations_csv << frame_index << ',' << i << ',';
+            if (yolo) {
+                observations_csv << armor.target_id << ',';
+            }
+            observations_csv << (armor.color == ArmorColor::red ? "red" : "blue") << ','
+                << rmvision::runtime::armorTypeName(armor.armor_type) << ','
                 << armor.confidence << ',' << armor.bounding_box.x << ',' << armor.bounding_box.y
                 << ',' << armor.bounding_box.width << ',' << armor.bounding_box.height;
             for (const auto& point : armor.corners) {
@@ -156,7 +135,7 @@ int evaluateVideo(const std::filesystem::path& input, const std::filesystem::pat
             longest_empty_start = frame_index + 1 - empty_run;
         }
 
-        annotate(image, result, elapsed_ms);
+        rmvision::runtime::drawDetectionOverlay(image, result, elapsed_ms);
         writer.write(image);
         if ((count > 0 && !saved_positive) || (count == 0 && !saved_negative)) {
             const auto filename = count > 0 ? "first_detected.jpg" : "first_no_detection.jpg";
@@ -207,10 +186,15 @@ int evaluateVideo(const std::filesystem::path& input, const std::filesystem::pat
     if (!summary) {
         throw std::runtime_error("Cannot create summary");
     }
-    summary << std::fixed << std::setprecision(3)
-        << "input=" << input.string() << '\n'
-        << "parameters=TraditionalDetectorParams defaults (unchanged)\n"
-        << "resolution=" << image_size.width << 'x' << image_size.height << '\n'
+    summary << std::fixed << std::setprecision(3) << "input=" << input.string() << '\n';
+    if (yolo) {
+        summary << "detector=" << options.backend << '\n'
+                << "model=" << options.model_path << '\n'
+                << "device=" << options.device << '\n';
+    } else {
+        summary << "parameters=TraditionalDetectorParams defaults (unchanged)\n";
+    }
+    summary << "resolution=" << image_size.width << 'x' << image_size.height << '\n'
         << "fps=" << fps << '\n'
         << "metadata_frames=" << expected_frames << '\n'
         << "processed_frames=" << frame_index << '\n'
@@ -242,12 +226,25 @@ int evaluateVideo(const std::filesystem::path& input, const std::filesystem::pat
 
 /** @brief 接收输入视频和输出目录，出错时返回非零退出码。 */
 int main(int argc, char* argv[]) {
-    if (argc != 3) {
-        std::cerr << "Usage: detector_video_test <input-video> <output-directory>\n";
-        return 1;
+    const char* keys =
+        "{help h ? | | Show usage}"
+        "{@input | <none> | Input video path}"
+        "{@output | <none> | Output directory}";
+    cv::CommandLineParser parser(argc, argv, std::string(keys) + rmvision::runtime::detector_cli_keys);
+    parser.about("Aquila RMVision - offline video evaluation");
+    if (parser.has("help")) {
+        parser.printMessage();
+        return 0;
     }
     try {
-        return evaluateVideo(argv[1], argv[2]);
+        const auto input = parser.get<std::string>(0);
+        const auto output = parser.get<std::string>(1);
+        const auto options = rmvision::runtime::readDetectorOptions(parser);
+        if (!parser.check()) {
+            parser.printErrors();
+            return 1;
+        }
+        return evaluateVideo(input, output, options);
     } catch (const std::exception& error) {
         std::cerr << "Video evaluation failed: " << error.what() << '\n';
         return 1;

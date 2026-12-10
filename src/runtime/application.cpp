@@ -1,6 +1,5 @@
 #include "runtime/application.hpp"
-
-#include "components/detector/detector.hpp"
+#include "runtime/detection_overlay.hpp"
 
 #include <opencv2/highgui.hpp>
 #include <opencv2/imgcodecs.hpp>
@@ -29,11 +28,9 @@ int Application::run() {
         throw std::runtime_error("Output must not overwrite the input image");
     }
 
-    components::TraditionalDetectorParams params;
-    params.target_color = options_.target_color;
-    components::TraditionalArmorDetector detector(params);
+    const auto detector = components::makeDetector(options_.detector);
     const auto start = std::chrono::steady_clock::now();
-    const auto result = detector.detect(frame);
+    const auto result = detector->detect(frame);
     const auto elapsed = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - start);
 
@@ -47,7 +44,7 @@ int Application::run() {
         red ? ++red_count : ++blue_count;
         const auto color = red ? cv::Scalar(0, 0, 255) : cv::Scalar(255, 120, 0);
         const char* name = red ? "red" : "blue";
-        const char* type = armor.armor_type == ArmorType::big ? "big" : "small";
+        const char* type = armorTypeName(armor.armor_type);
         std::vector<cv::Point> polygon;
         for (std::size_t corner = 0; corner < armor.corners.size(); ++corner) {
             const auto point = cv::Point(armor.corners[corner]);
@@ -57,14 +54,16 @@ int Application::run() {
                         cv::FONT_HERSHEY_SIMPLEX, 0.5, {0, 255, 255}, 1, cv::LINE_AA);
         }
         cv::polylines(annotated, polygon, true, color, 2, cv::LINE_AA);
-        const auto label = cv::format("#%zu %s %s score=%.2f", i + 1, name, type, armor.confidence);
+        const auto id_label = armor.target_id != 0 ? cv::format(" id=%d", armor.target_id) : "";
+        const auto label = cv::format("#%zu %s %s score=%.2f", i + 1, name, type, armor.confidence) +
+                           id_label;
         const cv::Point label_position(std::max(5, armor.bounding_box.x),
                                        std::max(25, armor.bounding_box.y - 12));
         cv::putText(annotated, label, label_position, cv::FONT_HERSHEY_SIMPLEX, 0.65,
                     {0, 0, 0}, 4, cv::LINE_AA);
         cv::putText(annotated, label, label_position, cv::FONT_HERSHEY_SIMPLEX, 0.65,
                     color, 2, cv::LINE_AA);
-        std::cout << "armor=" << i + 1 << " color=" << name << " type=" << type
+        std::cout << "armor=" << i + 1 << " color=" << name << " type=" << type << id_label
                   << " score=" << std::fixed << std::setprecision(3) << armor.confidence
                   << " box=" << armor.bounding_box << '\n';
     }

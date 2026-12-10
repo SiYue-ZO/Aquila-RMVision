@@ -12,6 +12,8 @@ models/*.pt
 models/*.onnx
 models/*.engine
 models/*.trt
+/models/yolov5.xml
+/models/yolov5.bin
 *.mp4
 *.avi
 *.mkv

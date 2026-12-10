@@ -2,7 +2,7 @@
 
 Aquila 战队 RoboMaster 视觉组的装甲板识别与自瞄研究仓库。
 
-当前已实现第一个算法组件：**传统 OpenCV 装甲板检测器**。`rmvision_demo` 从图片读取一帧，完成红蓝灯条分割、几何配对和去重，并保存带四点标注的结果；保留 Hello World 作为构建验证入口。真实相机、数字识别、PnP、弹道解算和串口通信尚未接入。
+`rmvision_demo` 从图片读取一帧，默认使用传统 OpenCV 装甲板检测器，保存带四点标注的结果。启用 YOLOv5 后也可输出装甲类别编号和模型置信度。Hello World 可用于检查构建环境。
 
 ## 当前环境与要求
 
@@ -10,7 +10,7 @@ Aquila 战队 RoboMaster 视觉组的装甲板识别与自瞄研究仓库。
 - 支持 C++20 的编译器（Ubuntu 22.04/24.04 的 GCC/Clang、Windows MSVC 均可）
 - Make 或 Ninja（仓库预设默认使用 Unix Makefiles）
 - OpenCV 4（core、imgproc、imgcodecs、highgui、videoio 模块）
-- YOLO/ONNX Runtime 暂不参与当前基座构建；硬件和部署平台确认后再锁版本
+- 可选的 YOLOv5 后端需要 OpenVINO C++ Runtime 和 OpenCV DNN
 
 ## 构建流程
 
@@ -171,6 +171,55 @@ ctest --test-dir build/debug --output-on-failure
 当前旋转视频基线：647 帧中 24 帧有检测结果，合计 24 个红色 small 候选，最长连续未检出 246 帧（约 4.10 秒）。抽查第 0 帧可见部分红色亮斑的长宽比约为 1.82 和 1.13，低于当前灯条最小长宽比 2.0；运动模糊会使灯条变宽，现有静态图片参数不能稳定适应该视频。测试没有修改算法或默认参数。
 
 “有检出结果的帧占比”不等于准确率或召回率，后两者需要人工真值标注。耗时仅统计检测调用，不包含解码、绘制和编码；Debug 运行结果也不能直接代表部署性能。重复执行会覆盖同一输出目录的报告，需要比较实验时应使用不同目录。
+
+## 离线 YOLOv5 检测
+
+模型文件直接放在 `models/yolov5.xml` 和 `models/yolov5.bin`。YOLOv5 导出约定为 FP32 `[1, N, 22]`，每个候选包含
+8 个角点坐标、目标 logit、4 个颜色分数（蓝、红在前）和 9 个类别分数，占位类别用 IR 元数据
+`rmvision/armor_classification=placeholder` 标记。
+
+将 `OpenVINO_DIR` 指向含
+`OpenVINOConfig.cmake` 的目录，再开启 YOLOv5。以下以 Linux 路径为例。
+
+```bash
+cmake -S . -B build/yolov5 -DCMAKE_BUILD_TYPE=Release -DRMVISION_ENABLE_YOLOV5=ON -DRMVISION_BUILD_TESTS=ON -DOpenVINO_DIR=/path/to/openvino/runtime/cmake
+cmake --build build/yolov5
+
+./build/yolov5/bin/rmvision_demo frame.png build/yolov5/detected.png --detector=yolov5 --model=models/yolov5.xml
+./build/yolov5/bin/detector_video_test /path/to/sp_vision_25/assets/demo/demo.avi build/yolov5/replay --detector=yolov5 --model=models/yolov5.xml
+```
+
+Windows 使用与 OpenCV 和 OpenVINO 匹配的 x64 MSVC 生成器。配置时可传入 `-DOpenCV_DIR=...`，构建时加
+`--config Release`，运行 `build/yolov5/bin/Release/` 下的 `.exe`。运行前将 OpenCV 和 OpenVINO 的 DLL 目录加到当前终端的 `PATH`。
+
+两个入口都支持 `--device=CPU` 和 `--color=both`，这也是默认值。YOLO 回放的 `detections.csv` 包含
+`target_id`、`confidence` 和原图四点。与原版做同帧对照时，将原版配置的 `use_roi` 和 `use_traditional` 设为 `false`。
+
+## 海康相机实时检测
+
+在 Windows x64 上安装海康 MVS 开发包和运行时。CMake 默认从 `MVCAM_COMMON_RUNENV` 查找开发目录，也可用
+`-DMVS_SDK_DIR=...` 指定包含 `Includes` 和 `Libraries/win64` 的 `Development` 目录。
+运行前将 MVS、OpenCV 和所用 OpenVINO 的 DLL 目录加到当前终端的 `PATH`。
+
+```powershell
+cmake -S . -B build/live -G "Visual Studio 17 2022" -A x64 -DRMVISION_BUILD_TESTS=ON -DRMVISION_ENABLE_HIKROBOT=ON -DRMVISION_ENABLE_YOLOV5=ON -DOpenCV_DIR=C:/path/to/opencv/build -DOpenVINO_DIR=C:/path/to/openvino/runtime/cmake
+cmake --build build/live --config Release
+
+.\build\live\bin\Release\camera_detect_test.exe --camera=0 --detector=traditional
+.\build\live\bin\Release\camera_detect_test.exe --camera=0 --detector=yolov5 --model=models/yolov5.xml
+```
+
+`--camera` 从 0 开始，按 MVS 枚举顺序选择 USB3 Vision 或 GigE Vision 相机。预览期间使用连续采集，画面
+标注颜色、四点、分数和已识别的编号。处理 FPS 按预览循环实际处理的帧数计算，检测耗时只统计检测器调用。
+按 `Q`、`Esc`、`Ctrl+C` 或关闭窗口退出。相机被其他程序独占时，先结束对该设备的采集。
+
+也可用录像测试同一检测循环。用 `--video=<本地文件>` 选择录像，`--show=false` 可在终端运行并查看帧数和耗时汇总。
+`RMVISION_ENABLE_HIKROBOT=OFF` 的构建也可使用录像模式。
+
+```powershell
+.\build\live\bin\Release\camera_detect_test.exe --video=C:/path/to/demo.avi --show=false --detector=traditional
+.\build\live\bin\Release\camera_detect_test.exe --video=C:/path/to/demo.avi --show=false --detector=yolov5 --model=models/yolov5.xml
+```
 
 ## 仓库导航
 

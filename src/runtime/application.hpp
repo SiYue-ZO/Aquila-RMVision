@@ -1,6 +1,6 @@
 #pragma once
 
-#include "utils/messages.hpp"
+#include "components/detector/detector.hpp"
 
 #include <string>
 #include <utility>
@@ -10,7 +10,7 @@ namespace rmvision::runtime {
 struct ApplicationOptions {
     std::string image_path{"tests/media/2color.png"};
     std::string output_path{"build/2color_detected.png"};
-    ArmorColor target_color{ArmorColor::unknown};
+    components::DetectorOptions detector;
     bool show_window{false};
 };
 

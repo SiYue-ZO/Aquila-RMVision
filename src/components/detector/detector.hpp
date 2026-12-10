@@ -2,6 +2,9 @@
 
 #include "utils/messages.hpp"
 
+#include <memory>
+#include <string>
+
 namespace rmvision::components {
 
 class Detector {
@@ -9,6 +12,15 @@ public:
     virtual ~Detector() = default;
     virtual DetectionFrame detect(const ImageFrame& frame) = 0;
 };
+
+struct DetectorOptions {
+    std::string backend{"traditional"};
+    std::string model_path;
+    std::string device{"CPU"};
+    ArmorColor target_color{ArmorColor::unknown};
+};
+
+std::unique_ptr<Detector> makeDetector(const DetectorOptions& options);
 
 struct TraditionalDetectorParams {
     // 亮度与红蓝通道差同时满足阈值，抑制白色数字和背景反光。
