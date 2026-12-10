@@ -2,15 +2,15 @@
 
 Aquila 战队 RoboMaster 视觉组的装甲板识别与自瞄研究仓库。
 
-当前已实现第一个算法组件：**传统 OpenCV 装甲板检测器**。`rmvision_demo` 从图片读取一帧，完成红蓝灯条分割、几何配对和去重，并保存带四点标注的结果；保留 Hello World 作为构建验证入口。真实相机、数字识别、PnP、弹道解算和串口通信尚未接入。
+`rmvision_demo` 从图片读取一帧，默认使用传统 OpenCV 装甲板检测器，保存带四点标注的结果。启用 YOLO 后也可输出装甲类别编号和模型置信度。Hello World 可用于检查构建环境。
 
 ## 当前环境与要求
 
 - CMake 3.20 或更高版本
-- 支持 C++20 的编译器（Ubuntu 22.04/24.04 的 GCC/Clang、Windows MSVC 均可）
+- Ubuntu 22.04 或 24.04，使用支持 C++20 的 GCC 或 Clang
 - Make 或 Ninja（仓库预设默认使用 Unix Makefiles）
 - OpenCV 4（core、imgproc、imgcodecs、highgui、videoio 模块）
-- YOLO/ONNX Runtime 暂不参与当前基座构建；硬件和部署平台确认后再锁版本
+- 可选的 YOLO 后端需要 OpenVINO C++ Runtime 和 OpenCV DNN
 
 ## 构建流程
 
@@ -39,7 +39,7 @@ cmake --build --preset debug
 3. `./build/debug/bin/rmvision_hello`：运行 Hello World，输出 OpenCV 版本和示例矩阵尺寸。
 4. `./build/debug/bin/rmvision_demo`：检测 `tests/media/2color.png`，输出检测数量和几何评分，结果保存到 `build/2color_detected.png`。
 
-预设默认使用系统的 Unix Makefiles，因此 Linux 上不需要额外安装 Ninja。Windows 或其他生成器可以通过本机的 `CMakeUserPresets.json` 覆盖，不要修改团队共享的预设。
+预设使用 Unix Makefiles。需要使用 Ninja 时可通过本机的 `CMakeUserPresets.json` 覆盖生成器。
 
 ### 日常增量构建
 
@@ -111,7 +111,7 @@ cmake --build --preset debug
 
 ### 常见问题
 
-- **找不到 C++ 编译器**：安装 GCC/G++ 或 Clang，并重新执行 `cmake --preset debug`。(msvc也行)
+- **找不到 C++ 编译器**：安装 GCC/G++ 或 Clang，并重新执行 `cmake --preset debug`。
 - **找不到 OpenCV**：确认已安装 OpenCV 4 的 C++ 开发包；Ubuntu/Debian 可执行 `sudo apt install -y libopencv-dev`，然后重新执行 `cmake --preset debug`。
 - **生成器不匹配**：同一个构建目录不能在 Ninja 和 Unix Makefiles 之间直接切换，删除对应的 `build/<配置>/` 后重新配置。
 - **程序路径不存在**：先确认 `cmake --build --preset debug` 成功，再运行 `./build/debug/bin/rmvision_hello`。
@@ -171,6 +171,57 @@ ctest --test-dir build/debug --output-on-failure
 当前旋转视频基线：647 帧中 24 帧有检测结果，合计 24 个红色 small 候选，最长连续未检出 246 帧（约 4.10 秒）。抽查第 0 帧可见部分红色亮斑的长宽比约为 1.82 和 1.13，低于当前灯条最小长宽比 2.0；运动模糊会使灯条变宽，现有静态图片参数不能稳定适应该视频。测试没有修改算法或默认参数。
 
 “有检出结果的帧占比”不等于准确率或召回率，后两者需要人工真值标注。耗时仅统计检测调用，不包含解码、绘制和编码；Debug 运行结果也不能直接代表部署性能。重复执行会覆盖同一输出目录的报告，需要比较实验时应使用不同目录。
+
+## 离线 YOLO 检测
+
+模型文件放在 `models/yolo.xml` 和 `models/yolo.bin`。各版本 YOLO 共用同一导出约定，输入为
+FP32 RGB `[1, 3, 640, 640]`，对应左上对齐、黑色补边、像素值除以 255 的预处理。模型输出单个
+FP32 张量 `[1, N, 22]`，每行依次是左上、左下、右下、右上四点的像素坐标、目标 logit、4 个颜色分数
+（蓝、红在前）和 9 个类别分数（哨兵、1–5 号、前哨站、基地、非装甲）。分类为占位值时，使用
+IR 元数据 `rmvision/armor_classification=placeholder`。
+
+将 `OpenVINO_DIR` 指向含
+`OpenVINOConfig.cmake` 的目录，再开启 YOLO。以下以 Linux 路径为例。
+
+```bash
+cmake -S . -B build/yolo -DCMAKE_BUILD_TYPE=Release -DRMVISION_ENABLE_YOLO=ON -DRMVISION_BUILD_TESTS=ON -DOpenVINO_DIR=/path/to/openvino/runtime/cmake
+cmake --build build/yolo
+
+./build/yolo/bin/rmvision_demo frame.png build/yolo/detected.png --detector=yolo --model=models/yolo.xml
+./build/yolo/bin/detector_video_test /path/to/sp_vision_25/assets/demo/demo.avi build/yolo/replay --detector=yolo --model=models/yolo.xml
+```
+
+两个入口都支持 `--device=CPU` 和 `--color=both`，这也是默认值。YOLO 回放的 `detections.csv` 包含
+`target_id`、`confidence` 和原图四点。与原版做同帧对照时，将原版配置的 `use_roi` 和 `use_traditional` 设为 `false`。
+
+## 海康相机实时检测
+
+Ubuntu 使用与系统架构匹配的 Linux 版海康 MVS SDK。CMake 默认从 `/opt/MVS` 查找，也可用 `MVS_SDK_DIR` 指定
+包含 `include` 和架构对应的 `lib` 子目录的 SDK 根目录。OpenVINO 路径指向含 `OpenVINOConfig.cmake` 的目录。
+
+```bash
+cmake -S . -B build/live-ubuntu -DCMAKE_BUILD_TYPE=Release \
+  -DRMVISION_BUILD_TESTS=ON -DRMVISION_ENABLE_HIKROBOT=ON -DRMVISION_ENABLE_YOLO=ON \
+  -DMVS_SDK_DIR=/opt/MVS -DOpenVINO_DIR=/path/to/openvino/runtime/cmake
+cmake --build build/live-ubuntu --parallel
+
+./build/live-ubuntu/bin/camera_detect_test --camera=0 --detector=traditional
+./build/live-ubuntu/bin/camera_detect_test --camera=0 --detector=yolo --model=models/yolo.xml
+```
+
+`MVS_SDK_DIR` 也可指向 `sp_vision_25/io/hikrobot` 的 SDK 布局。运行时使用 MVS 安装包配置的共享库路径和设备权限。
+
+`--camera` 从 0 开始，按 MVS 枚举顺序选择 USB3 Vision 或 GigE Vision 相机。预览期间使用连续采集，画面
+标注颜色、四点、分数和已识别的编号。处理 FPS 按预览循环实际处理的帧数计算，检测耗时只统计检测器调用。
+按 `Q`、`Esc`、`Ctrl+C` 或关闭窗口退出。相机被其他程序独占时，先结束对该设备的采集。
+
+也可用录像测试同一检测循环。用 `--video=<本地文件>` 选择录像，`--show=false` 可在终端运行并查看帧数和耗时汇总。
+`RMVISION_ENABLE_HIKROBOT=OFF` 的构建也可使用录像模式。
+
+```bash
+./build/live-ubuntu/bin/camera_detect_test --video=/path/to/demo.avi --show=false --detector=traditional
+./build/live-ubuntu/bin/camera_detect_test --video=/path/to/demo.avi --show=false --detector=yolo --model=models/yolo.xml
+```
 
 ## 仓库导航
 

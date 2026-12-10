@@ -12,6 +12,8 @@ models/*.pt
 models/*.onnx
 models/*.engine
 models/*.trt
+/models/yolo.xml
+/models/yolo.bin
 *.mp4
 *.avi
 *.mkv

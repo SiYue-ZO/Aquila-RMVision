@@ -1,5 +1,9 @@
 #include "components/detector/detector.hpp"
 
+#ifdef RMVISION_ENABLE_YOLO
+#include "components/detector/yolo.hpp"
+#endif
+
 #include <opencv2/imgproc.hpp>
 
 #include <algorithm>
@@ -9,6 +13,26 @@
 #include <vector>
 
 namespace rmvision::components {
+
+std::unique_ptr<Detector> makeDetector(const DetectorOptions& options) {
+    if (options.backend == "traditional") {
+        TraditionalDetectorParams params;
+        params.target_color = options.target_color;
+        return std::make_unique<TraditionalArmorDetector>(params);
+    }
+    if (options.backend != "yolo") {
+        throw std::invalid_argument("Unknown detector: " + options.backend +
+                                    " (expected traditional or yolo)");
+    }
+#ifdef RMVISION_ENABLE_YOLO
+    if (options.model_path.empty()) {
+        throw std::invalid_argument("--detector=yolo requires --model=<yolo.xml>");
+    }
+    return std::make_unique<YOLO>(options.model_path, options.target_color, options.device);
+#else
+    throw std::runtime_error("YOLO is unavailable. Configure with -DRMVISION_ENABLE_YOLO=ON.");
+#endif
+}
 namespace {
 
 constexpr float kRadiansToDegrees = 180.0F / static_cast<float>(CV_PI);
