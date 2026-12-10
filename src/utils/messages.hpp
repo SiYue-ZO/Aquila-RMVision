@@ -19,10 +19,10 @@ enum class ArmorColor { unknown, red, blue };
 enum class ArmorType { unknown, small, big };
 
 struct Detection {
-    // 传统检测不识别数字，0 表示编号未知，不是跟踪 ID。
+    // 识别到的装甲类别编号，0 表示未知，与跟踪 ID 无关。
     int target_id{};
     cv::Rect bounding_box;
-    // 几何匹配评分，不代表经过标定的识别概率。
+    // 检测后端的原始评分：几何匹配分数或 YOLO 目标置信度。
     float confidence{};
     ArmorColor color{ArmorColor::unknown};
     ArmorType armor_type{ArmorType::unknown};
