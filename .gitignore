@@ -7,5 +7,6 @@ MvSdkLog/
 __pycache__/
 *.core
 
-# Model stays available locally; team policy excludes weights from Git.
+# Track only the explicitly approved production model; ignore other weight exports.
 /assets/*.bin
+!/assets/szu2026_infantry_B_splitout_nv12.bin

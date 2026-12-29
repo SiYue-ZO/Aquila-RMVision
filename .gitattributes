@@ -5,3 +5,6 @@
 
 # Preserve vendor bytes exactly: SHA256 manifests include original line endings.
 third_party/hikrobot/** -text
+
+# Keep the approved BPU model byte-identical to its SHA256 manifest.
+assets/szu2026_infantry_B_splitout_nv12.bin -text
