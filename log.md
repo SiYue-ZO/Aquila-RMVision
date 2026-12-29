@@ -65,8 +65,19 @@ README、开发约束、CMake 项目名与 Web 标题已统一；板端路径保
 `/home/sy/Desktop/rm_vision/refactor-backups/Aquila-RMVision-before-replace-20261229-233140.tar.gz`。
 来源源码和其实测记录仍在 `/home/sy/Desktop/rmv/sp_-vpie-rdk-x5`，未移动或删除。
 复制仅排除构建、日志、实拍记录等生成目录；现役模型与 SDK 均保留本地。
-模型权重按开发约束排除 Git，哈希与恢复要求见根 README。
+迁入时模型权重按当时约束排除 Git；后续按用户明确要求纳入，见下节。
 
 迁移验证在目标目录重新执行并通过：16/16 host 测试、6 组构建门禁负例、
 全部生产交叉编译、11 项部署 ELF 与 248 个递归依赖的 ABI 门禁、资产校验及严格文档引用检查；
 之前板端数据属于精简链路验收，本次仓库覆盖未修改 MCU、未重新部署板端。
+
+## 2026-12-29 提交模型并同步 main
+
+用户明确要求本次提交现役模型并以完整项目更新 main。
+纳入 `assets/szu2026_infantry_B_splitout_nv12.bin`，保留现有模型来源和许可记录，
+SHA256 仍为 `d19a820aab67e8cd306cac26ca5afde45c4da165f34dd1cd0fd0bde7a8d4fff0`。
+仅此现役权重增加 Git 忽略例外，其它模型导出仍忽略；README 已改为克隆后直接校验。
+
+同步前确认远端 main 是当前完整项目分支的祖先，采用快进更新，无需强推或重写历史。
+本次通过资产 SHA256、全部生产 ELF ABI 和严格文档引用校验；模型字节及运行代码未改变，
+未重新进行板端部署或硬件测试。

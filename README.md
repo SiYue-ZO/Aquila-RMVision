@@ -41,5 +41,5 @@ scripts/rdk-build.sh
 模型沿用本仓 SZU2026 的地平线量化产物，不使用 OpenVINO 权重或 CPU 推理回退。
 开发机只负责构建和离线测试，生产程序只支持 aarch64。
 
-模型权重按战队约束不提交 Git；本机 `assets/` 已保留现役权重。新克隆时从战队授权资产备份恢复
-`assets/manifest.json` 指定的同名文件，再执行 `python3 scripts/check-assets.py` 核对。
+现役模型已随仓库提交，普通 `git clone` 即可取得 `assets/manifest.json` 指定的权重。
+首次使用或更新后执行 `python3 scripts/check-assets.py`，核对模型与 SDK 文件的 SHA256。

@@ -54,6 +54,7 @@ commit `ebe1f1a934efc0b1fcb75758c0a34fdb56dcd0f3`，运行报告版本 3.2.0.3�
 本轮不训练、不重新量化、不下载其它模型。启动时校验现用张量规格，
 无法识别的权重不能静默进入另一套解码。模型与上游权重的许可应随资产来源记录保留；
 没有明确授权时，不扩大对外再分发范围。
+现役权重经本次明确要求随 Git 提交，克隆即可取得；其它模型导出仍默认忽略。
 `assets/manifest.json` 保存模型清单，`scripts/check-assets.py` 同时验证模型与
 `third_party/hikrobot/manifest.json` 列出的 SDK 文件哈希；运行期传输层是否齐全仍以板端探针为准。
 
