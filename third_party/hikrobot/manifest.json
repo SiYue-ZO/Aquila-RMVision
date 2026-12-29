@@ -1,0 +1,58 @@
+{
+  "upstream": "https://github.com/chenjunnn/ros2_hik_camera",
+  "commit": "ebe1f1a934efc0b1fcb75758c0a34fdb56dcd0f3",
+  "source_subtree": "hikSDK",
+  "sdk_reported_version": "3.2.0.3",
+  "files": [
+    {
+      "file": "include/CameraParams.h",
+      "sha256": "e187131859fd825d99130e89633bfbec7a9259d33bf18377ea7478ea532e09c4",
+      "bytes": 61169
+    },
+    {
+      "file": "include/MvCameraControl.h",
+      "sha256": "a645267badeab5ce560883ff1bf2ea8773b1e02bea7f881d5e1efd6bee1068a6",
+      "bytes": 220001
+    },
+    {
+      "file": "include/MvErrorDefine.h",
+      "sha256": "023a2dec1912c738ab662c7bf2c909143a1b651a0c77824ce790a1e9492199a1",
+      "bytes": 7445
+    },
+    {
+      "file": "include/MvISPErrorDefine.h",
+      "sha256": "9b31a4afb76bc3bf058f4d6b6847dff55bbb10edd5a58135da99eaef3ff11e0a",
+      "bytes": 4900
+    },
+    {
+      "file": "include/PixelType.h",
+      "sha256": "d5c9df5b1b9eb4398172ac160a88919158364d4261c12672cbfa5608d13b7077",
+      "bytes": 16422
+    },
+    {
+      "file": "lib/arm64/libFormatConversion.so",
+      "sha256": "e9255392bd766458053fd25e7df38f4e531fe962e55270559fac16025ff7273c",
+      "bytes": 403940
+    },
+    {
+      "file": "lib/arm64/libMVRender.so",
+      "sha256": "3eebff68d41a93a631d2fdd0ba7ab6a974aa040089585e173b2b47505274fa6d",
+      "bytes": 674896
+    },
+    {
+      "file": "lib/arm64/libMediaProcess.so",
+      "sha256": "4a512c92cd5c8dcbf2c299fc217f33a27cea597c6665a2ac0dade5d838001f00",
+      "bytes": 1681748
+    },
+    {
+      "file": "lib/arm64/libMvCameraControl.so",
+      "sha256": "6b1d240c4f63100771b3238adb03ccc006c3079a528e18e9be1c15f1d64e2e5c",
+      "bytes": 6242169
+    },
+    {
+      "file": "lib/arm64/libMvUsb3vTL.so",
+      "sha256": "77c72f9d48a197189f505ed191356df17de04a7c3dfdba2dad44a9ea5afd1445",
+      "bytes": 6099026
+    }
+  ]
+}

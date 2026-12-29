@@ -1,0 +1,30 @@
+{
+  "model": "szu2026_infantry_B_splitout_nv12.bin",
+  "sha256": "d19a820aab67e8cd306cac26ca5afde45c4da165f34dd1cd0fd0bde7a8d4fff0",
+  "input": {
+    "format": "NV12",
+    "width": 640,
+    "height": 480
+  },
+  "outputs": {
+    "color": [
+      1,
+      4,
+      6300
+    ],
+    "armor": [
+      1,
+      9,
+      6300
+    ],
+    "keypoints": [
+      1,
+      8,
+      6300
+    ]
+  },
+  "decoder": "szu2026",
+  "upstream": "SZURPVision/26_NNDeployment_Lib_and_Detection_Models",
+  "upstream_revision": "ccb5dfe0",
+  "license": "Consult upstream model terms; repository code license does not relicense weights."
+}

@@ -1,0 +1,19 @@
+#!/bin/sh
+# 提交信息规范检查钩子 —— 规范正文见 docs/guides/commit-conventions.md
+#
+# 启用（每台机器一次，钩子不随 clone 带走）：
+#     git config core.hooksPath .githooks
+# 检查失败时修正提交信息；未经用户对本次明确授权不得绕过钩子。
+#
+# 本文件必须保持 LF 行尾（见 .gitattributes），CRLF 会让 #!/bin/sh 失效。
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+
+py=python3
+command -v "$py" >/dev/null 2>&1 || py=python
+command -v "$py" >/dev/null 2>&1 || {
+    echo "提交信息检查跳过：找不到 python3/python" >&2
+    exit 0
+}
+
+exec "$py" "$root/scripts/check-commit-msg.py" "$1"

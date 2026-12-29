@@ -1,0 +1,8 @@
+# Device and lens parameters live exclusively in auto_aim.yaml.
+pattern_type: chessboard
+pattern_cols: 8
+pattern_rows: 6
+center_distance_mm: 25
+frames: 30
+interval_s: 1.5
+min_motion_px: 40

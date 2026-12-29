@@ -1,0 +1,10 @@
+{
+  "toolchain": "arm-gnu-toolchain-11.3.rel1-x86_64-aarch64-none-linux-gnu",
+  "compiler": "aarch64-none-linux-gnu-g++ (Arm GNU Toolchain 11.3.Rel1) 11.3.1 20220712",
+  "source_image": "openexplorer/ai_toolchain_ubuntu_20_x5_cpu:v1.2.8",
+  "source_image_id": "sha256:088921b996c1dc508883e3aa815855466a43e33833aff2bdddaf21b3f523662a",
+  "host_os": "Ubuntu 24.04.4 x86_64",
+  "target_os": "Ubuntu 22.04.5 aarch64",
+  "target_glibc": "2.35",
+  "date": "2026-12-29"
+}

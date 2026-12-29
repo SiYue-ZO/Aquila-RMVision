@@ -1,5 +1,7 @@
-* text=auto eol=lf
+# 行尾策略：shell 脚本与 git 钩子在 Windows 检出成 CRLF 会让 `#!/bin/sh` 直接失效，
+# 因此这两类强制 LF（不写规则的按仓库默认，即 core.autocrlf 的转换结果）。
 *.sh text eol=lf
-*.py text eol=lf
-*.onnx filter=lfs diff=lfs merge=lfs -text
-*.pt filter=lfs diff=lfs merge=lfs -text
+.githooks/** text eol=lf
+
+# Preserve vendor bytes exactly: SHA256 manifests include original line endings.
+third_party/hikrobot/** -text

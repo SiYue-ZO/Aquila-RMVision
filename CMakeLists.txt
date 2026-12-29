@@ -1,102 +1,96 @@
 cmake_minimum_required(VERSION 3.20)
-
-project(AquilaRMVision VERSION 0.1.0 LANGUAGES CXX)
-
+project(Aquila_RMVision LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+option(SP_HOST_TESTS_ONLY "Build hardware-independent tests only" OFF)
+option(SP_BUILD_TESTS "Build regression tests" ${SP_HOST_TESTS_ONLY})
+option(SP_WITH_VPU "Use X5 VPU for the Web JPEG producer when available" ON)
+find_package(Threads REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs calib3d)
+find_package(Eigen3 REQUIRED)
+find_package(fmt REQUIRED)
+find_package(spdlog REQUIRED)
+find_package(yaml-cpp REQUIRED)
+find_package(nlohmann_json REQUIRED)
+if(TARGET yaml-cpp::yaml-cpp AND NOT TARGET yaml-cpp)
+  add_library(yaml-cpp ALIAS yaml-cpp::yaml-cpp)
+endif()
+include_directories(${PROJECT_SOURCE_DIR} ${OpenCV_INCLUDE_DIRS})
 
-include(GNUInstallDirs)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+add_library(core_utils STATIC tools/math_tools.cpp tools/extended_kalman_filter.cpp
+  tools/trajectory.cpp tools/logger.cpp tools/img_tools.cpp)
+target_link_libraries(core_utils PUBLIC Eigen3::Eigen fmt::fmt spdlog::spdlog
+  yaml-cpp nlohmann_json::nlohmann_json ${OpenCV_LIBS} Threads::Threads)
+add_subdirectory(tasks/auto_aim)
+target_link_libraries(auto_aim PUBLIC core_utils)
+target_link_libraries(tinympcstatic PUBLIC Eigen3::Eigen)
 
-option(RMVISION_BUILD_TESTS "Build offline detector regression tests" OFF)
+add_library(bpu_pixels STATIC tasks/bpu/bayer_to_nv12.cpp tasks/bpu/bayer_image.cpp
+  tasks/bpu/nv12_resize.cpp tasks/bpu/armor_color_cv.cpp)
+target_include_directories(bpu_pixels PUBLIC ${PROJECT_SOURCE_DIR}/tasks/bpu)
+target_link_libraries(bpu_pixels PUBLIC ${OpenCV_LIBS})
+add_library(debug_web STATIC web/debug_server.cpp)
+target_link_libraries(debug_web PUBLIC ${OpenCV_LIBS} Threads::Threads)
+add_library(control_loop STATIC src/control_loop.cpp)
+target_link_libraries(control_loop PUBLIC auto_aim)
 
-find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs highgui videoio)
+if(NOT SP_HOST_TESTS_ONLY)
+  if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    message(FATAL_ERROR "Production requires RDK X5 aarch64. Use --preset host-tests for offline tests.")
+  endif()
+  find_path(BPU_INCLUDE_DIR dnn/hb_dnn.h REQUIRED)
+  find_library(BPU_DNN_LIB dnn PATHS /usr/lib /usr/hobot/lib REQUIRED)
+  add_library(hik_mvs SHARED IMPORTED)
+  set_target_properties(hik_mvs PROPERTIES IMPORTED_LOCATION
+    "${PROJECT_SOURCE_DIR}/third_party/hikrobot/lib/arm64/libMvCameraControl.so"
+    INTERFACE_INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/third_party/hikrobot/include")
+  add_library(hik_camera STATIC io/camera.cpp)
+  target_link_libraries(hik_camera PUBLIC hik_mvs yaml-cpp ${OpenCV_LIBS} Threads::Threads)
+  add_library(bpu_runtime STATIC tasks/bpu/hb_dnn_runtime.cpp tasks/bpu/bpu_detector.cpp)
+  target_include_directories(bpu_runtime PUBLIC ${BPU_INCLUDE_DIR})
+  target_link_libraries(bpu_runtime PUBLIC bpu_pixels auto_aim ${BPU_DNN_LIB})
+  if(SP_WITH_VPU)
+    find_path(SPCDEV_INCLUDE_DIR sp_codec.h)
+    find_library(SPCDEV_LIB spcdev PATHS /usr/lib /usr/lib/hobot_spdev /usr/hobot/lib)
+    find_library(HBMEM_LIB hbmem PATHS /usr/lib /usr/hobot/lib)
+    if(SPCDEV_INCLUDE_DIR AND SPCDEV_LIB AND HBMEM_LIB)
+      target_compile_definitions(debug_web PRIVATE SP_WITH_SPCDEV)
+      target_include_directories(debug_web PRIVATE ${SPCDEV_INCLUDE_DIR})
+      target_link_libraries(debug_web PRIVATE ${SPCDEV_LIB} ${HBMEM_LIB})
+      message(STATUS "Web VPU JPEG enabled")
+    else()
+      message(STATUS "Web VPU unavailable; serial CPU JPEG fallback")
+    endif()
+  endif()
+  add_executable(standard_rdk src/main.cpp src/app.cpp)
+  target_link_libraries(standard_rdk PRIVATE hik_camera bpu_runtime control_loop debug_web)
+  add_executable(camera_probe tools/camera_probe.cpp)
+  target_link_libraries(camera_probe PRIVATE hik_camera)
+  add_executable(bpu_check tools/bpu_check.cpp)
+  target_link_libraries(bpu_check PRIVATE bpu_runtime)
+  add_executable(capture calibration/capture.cpp)
+  target_link_libraries(capture PRIVATE hik_camera core_utils)
+  foreach(target calibrate_camera calibrate_handeye)
+    add_executable(${target} calibration/${target}.cpp)
+    target_link_libraries(${target} PRIVATE core_utils)
+  endforeach()
+endif()
 
-# 检测器独立成库，应用和离线测试复用同一份算法。
-add_library(rmvision_detector
-    src/components/detector/detector.cpp
-)
-target_compile_features(rmvision_detector PUBLIC cxx_std_20)
-target_include_directories(rmvision_detector PUBLIC src ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(rmvision_detector PUBLIC opencv_core opencv_imgproc)
-target_compile_options(rmvision_detector PRIVATE
-    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
-    $<$<CXX_COMPILER_ID:MSVC>:/W4>
-)
-
-# 配置和追踪实现独立于检测算法；未来 YOLO 后端可单独增加可选构建目标。
-add_library(rmvision_detector_config src/runtime/detector_config.cpp)
-target_link_libraries(rmvision_detector_config PUBLIC rmvision_detector)
-
-add_library(rmvision_tracker src/components/tracker/tracker.cpp)
-target_include_directories(rmvision_tracker PUBLIC src ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(rmvision_tracker PUBLIC opencv_core)
-foreach(target rmvision_detector_config rmvision_tracker)
-    target_compile_options(${target} PRIVATE
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
-        $<$<CXX_COMPILER_ID:MSVC>:/W4>
-    )
-endforeach()
-
-add_executable(rmvision_hello
-    src/hello_world.cpp
-)
-
-add_executable(rmvision_demo
-    src/runtime/main.cpp
-    src/runtime/application.cpp
-)
-
-target_compile_features(rmvision_hello PRIVATE cxx_std_20)
-target_include_directories(rmvision_hello PRIVATE ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(rmvision_hello PRIVATE opencv_core)
-target_compile_options(rmvision_hello PRIVATE
-    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
-    $<$<CXX_COMPILER_ID:MSVC>:/W4>
-)
-
-target_compile_features(rmvision_demo PRIVATE cxx_std_20)
-target_include_directories(rmvision_demo PRIVATE src ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(rmvision_demo PRIVATE rmvision_detector_config opencv_imgcodecs opencv_highgui)
-target_compile_options(rmvision_demo PRIVATE
-    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
-    $<$<CXX_COMPILER_ID:MSVC>:/W4>
-)
-
-install(TARGETS rmvision_hello
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
-
-install(TARGETS rmvision_demo
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
-
-if(RMVISION_BUILD_TESTS)
-    enable_testing()
-    add_executable(detector_test tests/detector_test.cpp)
-    target_link_libraries(detector_test PRIVATE rmvision_detector_config rmvision_tracker opencv_imgcodecs)
-    target_compile_options(detector_test PRIVATE
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
-        $<$<CXX_COMPILER_ID:MSVC>:/W4>
-    )
-    add_test(NAME detector_regression
-        COMMAND detector_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/media/2color.png"
-                "${CMAKE_CURRENT_BINARY_DIR}/tests/detector_contracts")
-    add_test(NAME detector_app
-        COMMAND rmvision_demo "${CMAKE_CURRENT_SOURCE_DIR}/tests/media/2color.png"
-                "${CMAKE_CURRENT_BINARY_DIR}/tests/2color_detected.png")
-    add_test(NAME detector_app_config
-        COMMAND rmvision_demo "${CMAKE_CURRENT_SOURCE_DIR}/tests/media/2color.png"
-                "${CMAKE_CURRENT_BINARY_DIR}/tests/2color_configured.png"
-                "--config=${CMAKE_CURRENT_SOURCE_DIR}/config/traditional.yaml")
-
-    # 视频评估手动执行，避免将本地视频和耗时编码加入常规回归。
-    add_executable(detector_video_test tests/detector_video_test.cpp)
-    target_link_libraries(detector_video_test PRIVATE
-        rmvision_detector_config opencv_videoio opencv_imgcodecs)
-    target_compile_options(detector_video_test PRIVATE
-        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>
-        $<$<CXX_COMPILER_ID:MSVC>:/W4>
-    )
+if(SP_BUILD_TESTS)
+  enable_testing()
+  foreach(target armor_color_cv_test armor_corner_refiner_test bayer_image_test
+      bayer_full_test nv12_resize_test outpost_target_test core_algorithm_test nms_test
+      web_image_serial_test debug_server_test command_gate_test pose_replay_test
+      control_loop_test camera_frame_test calibration_input_test calibration_state_test)
+    add_executable(${target} tests/${target}.cpp)
+    target_link_libraries(${target} PRIVATE auto_aim bpu_pixels debug_web control_loop)
+    target_compile_options(${target} PRIVATE -UNDEBUG)
+    add_test(NAME ${target} COMMAND ${target})
+    set_tests_properties(${target} PROPERTIES WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} TIMEOUT 60)
+  endforeach()
+  add_executable(debug_server_fixture tests/debug_server_fixture.cpp)
+  target_link_libraries(debug_server_fixture PRIVATE debug_web)
 endif()

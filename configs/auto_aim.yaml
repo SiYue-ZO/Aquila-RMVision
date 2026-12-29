@@ -1,0 +1,96 @@
+# Sole production configuration. Units are explicit; no previous camera calibration is reused.
+camera:
+  sn: ""                   # Empty selects the sole USB Hikrobot camera; probe prints the actual SN.
+  width: 0                 # 0 keeps camera native geometry; actual values are reported at startup.
+  height: 0
+  offset_x: 0
+  offset_y: 0
+  exposure_us: 5000
+  gain: 0
+  flip: false
+  frame_rate: 0
+  reconnect_ms: 1000
+
+planning_only: true         # This release has no physical MCU transport.
+auto_fire: false
+target_ttl_ms: 100
+bullet_speed_mps: 22        # Configured fallback, not a measured live speed.
+pose:
+  mode: none               # none or replay; replay is explicitly simulated.
+  replay_file: ""
+web:
+  enabled: true
+  port: 8315
+  fps: 15
+  max_width: 640
+  prefer_vpu: true
+
+calibration:
+  enabled: false
+  intrinsics_validated: false
+  camera_sn: ""
+  width: 0
+  height: 0
+  bayer: ""
+  flip: false
+  offset_x: 0
+  offset_y: 0
+# Shape-only placeholders, never used while calibration.enabled=false.
+camera_matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+distort_coeffs: [0, 0, 0, 0, 0]
+R_gimbal2imubody: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+R_camera2gimbal: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+t_camera2gimbal: [0, 0, 0]
+
+enemy_color: red
+model_path: assets/szu2026_infantry_B_splitout_nv12.bin
+score_threshold: 0.5
+nms_threshold: 0.2
+min_confidence: 0.5
+use_traditional: true
+threshold: 150
+traditional_roi_height_scale: 2.0
+max_angle_error: 45
+min_lightbar_ratio: 1.5
+max_lightbar_ratio: 20
+min_lightbar_length: 8
+min_armor_ratio: 1
+max_armor_ratio: 5
+max_side_ratio: 1.5
+max_rectangular_error: 25
+color_aggregate: true
+color_min_score: 0.45
+color_min_margin: 0.30
+color_gate_action: drop
+color_vote_frames: 3
+color_binary_fallback: false
+color_cv_enable: true
+color_cv_strip_frac: 0.30
+color_cv_inset_frac: 0.04
+color_cv_max_value: 250
+color_cv_min_sat: 40
+color_cv_min_box_h: 10
+color_cv_min_valid_px: 16
+color_cv_min_valid_frac: 0.05
+color_cv_min_vote_margin: 0.60
+
+min_detect_count: 5
+max_temp_lost_count: 15
+outpost_max_temp_lost_count: 75
+outpost_radius: 0.2765
+outpost_radius_min: 0.05
+outpost_radius_max: 0.5
+outpost_center_z_variance: 0.0001
+outpost_dz_variance: 0.2
+yaw_offset: 0
+pitch_offset: 0
+decision_speed: 7
+high_speed_delay_time: 0.030
+low_speed_delay_time: 0.015
+fire_thresh: 0.0035
+max_yaw_acc: 50
+Q_yaw: [9e6, 0]
+R_yaw: [1]
+max_pitch_acc: 100
+Q_pitch: [9e6, 0]
+R_pitch: [1]

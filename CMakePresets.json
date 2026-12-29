@@ -1,30 +1,16 @@
 {
-  "version": 2,
-  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "version": 3,
   "configurePresets": [
-    {
-      "name": "debug",
-      "displayName": "Debug",
-      "generator": "Unix Makefiles",
-      "binaryDir": "${sourceDir}/build/debug",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
-      }
-    },
-    {
-      "name": "release",
-      "displayName": "Release",
-      "generator": "Unix Makefiles",
-      "binaryDir": "${sourceDir}/build/release",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
-      }
-    }
+    {"name": "host-tests", "generator": "Ninja", "binaryDir": "${sourceDir}/build-host",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "Release", "SP_HOST_TESTS_ONLY": "ON",
+       "CMAKE_PREFIX_PATH": "$env{HOME}/.local/sp-vision-host/usr"}},
+    {"name": "rdk-x5", "generator": "Ninja", "binaryDir": "${sourceDir}/build-rdk",
+     "toolchainFile": "${sourceDir}/cmake/toolchains/rdk-x5.cmake",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "Release", "SP_BUILD_TESTS": "OFF"}}
   ],
   "buildPresets": [
-    { "name": "debug", "configurePreset": "debug" },
-    { "name": "release", "configurePreset": "release" }
-  ]
+    {"name": "host-tests", "configurePreset": "host-tests", "jobs": 8},
+    {"name": "rdk-x5", "configurePreset": "rdk-x5", "jobs": 8}
+  ],
+  "testPresets": [{"name": "host-tests", "configurePreset": "host-tests", "output": {"outputOnFailure": true}}]
 }
